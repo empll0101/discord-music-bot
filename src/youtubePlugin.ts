@@ -3,6 +3,7 @@ import http from 'http';
 import https from 'https';
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
 
 const distubeModule = require('distube');
 const ExtractorPluginClass = distubeModule.ExtractorPlugin;
@@ -117,7 +118,6 @@ export class YouTubePlugin extends (ExtractorPluginClass as { new(): any }) {
                     const args = [
                         ...this.getJsRuntimeArgs(),
                         '--remote-components', 'ejs:github',
-                        '--no-cache-dir',
                         '-f', 'ba/b',
                         '--no-playlist',
                         '--no-warnings',
@@ -322,9 +322,13 @@ export class YouTubePlugin extends (ExtractorPluginClass as { new(): any }) {
         const fullArgs = [
             ...this.getJsRuntimeArgs(),
             '--remote-components', 'ejs:github',
-            '--no-cache-dir',
             '--dump-single-json',
             '--flat-playlist',
+            // Metadata only needs title/duration/thumbnail: skip the player JS
+            // (and its CPU-heavy deno challenge solving) and don't fail on missing formats.
+            '--skip-download',
+            '--ignore-no-formats-error',
+            '--extractor-args', 'youtube:player_skip=js',
             '--retries', '2',
             '--socket-timeout', '10',
             '-4'
@@ -341,6 +345,8 @@ export class YouTubePlugin extends (ExtractorPluginClass as { new(): any }) {
         const proc = spawn('yt-dlp', fullArgs, {
             stdio: ['ignore', 'pipe', 'pipe']
         });
+        // Run lookups at low CPU priority so they don't starve the song currently playing
+        try { if (proc.pid) os.setPriority(proc.pid, 15); } catch {}
         let stdout = '';
         let stderr = '';
 
